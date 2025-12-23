@@ -1,0 +1,74 @@
+name: Daily Policy News Report
+
+on:
+  schedule:
+    - cron: "0 22 * * *"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install deps (debug)
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          echo "== requirements.txt ==" && ls -al requirements.txt && cat requirements.txt
+          pip install -r requirements.txt -v
+
+          echo "== pip freeze (top 50) =="
+          pip freeze | head -n 50
+
+      - name: Run job
+        env:
+          SERVICE_KEY: ${{ secrets.POLICY_SERVICE_KEY }}
+          POLICY_BASE_URL: ${{ secrets.POLICY_BASE_URL }}
+          MISTRAL_API_KEY: ${{ secrets.MISTRAL_API_KEY }}
+          MISTRAL_MODEL: ${{ secrets.MISTRAL_MODEL }}
+          POLICY_KEYWORD: ${{ secrets.POLICY_KEYWORD }}
+          DAYS_RANGE: ${{ secrets.DAYS_RANGE }}
+          MAX_ITEMS_FOR_REPORT: ${{ secrets.MAX_ITEMS_FOR_REPORT }}
+          GMAIL_ADDRESS: ${{ secrets.GMAIL_ADDRESS }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          TO_EMAIL: ${{ secrets.TO_EMAIL }}
+          CC_EMAIL: ${{ secrets.CC_EMAIL }}
+          BCC_EMAIL: ${{ secrets.BCC_EMAIL }}
+          OUT_DIR: out
+        run: |
+          set -euo pipefail
+          echo "== Environment (non-secret) =="
+          echo "OUT_DIR=$OUT_DIR"
+          echo "MISTRAL_MODEL=$MISTRAL_MODEL"
+          echo "DAYS_RANGE=$DAYS_RANGE"
+          echo "MAX_ITEMS_FOR_REPORT=$MAX_ITEMS_FOR_REPORT"
+          echo "POLICY_KEYWORD length: ${#POLICY_KEYWORD}"
+          echo "== Repo files =="
+          ls -al
+          echo "== Run main.py =="
+          python -u main.py
+          echo "== After run =="
+          ls -al
+          echo "== out/ listing =="
+          if [ -d out ]; then
+            find out -maxdepth 2 -type f -print
+          else
+            echo "out/ directory missing"
+          fi
+          # out/ 없으면 실패 처리 (아티팩트 경고 방지 + 문제 즉시 감지)
+          test -d out
+
+      - name: Upload outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: daily-report
+          path: out/
